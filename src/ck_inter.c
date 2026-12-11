@@ -1100,6 +1100,9 @@ void CK_DrawTerminator(void)
 	ck_termCreditStage = -1;
 	AnimateTerminator();
 
+	for (int i = 0; i < 8; i++)
+		MM_FreePtr(&shiftedCmdrBMPsegs[i]);
+
 	// Omnispeak
 	#ifdef VL_EGA
 	VL_DOS_SetPageGap(16, 16, RF_BUFFER_WIDTH_TILES * 16);
