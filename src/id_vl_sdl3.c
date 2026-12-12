@@ -12,6 +12,7 @@ static SDL_Texture *vl_sdl3_texture;
 static SDL_Palette *vl_sdl3_palette;
 static SDL_Surface *vl_sdl3_stagingSurface;
 static SDL_Texture *vl_sdl3_scaledTarget;
+static SDL_PropertiesID vl_sdl3_renderProps;
 static bool vl_sdl3_bilinearSupport = true;
 // Should we resolve the palette on the CPU (as is required pre-SDL-3.4.0)
 #if SDL_VERSION_ATLEAST(3,4,0)
@@ -58,7 +59,7 @@ static void VL_SDL3_SetVideoMode(int mode)
 	{
 		SDL_Rect desktopBounds;
 		int scale = 3;
-		const SDL_DisplayID *displayIDs = SDL_GetDisplays(NULL);
+		SDL_DisplayID *displayIDs = SDL_GetDisplays(NULL);
 		if (displayIDs && !SDL_GetDisplayUsableBounds(*displayIDs, &desktopBounds))
 		{
 			CK_Cross_LogMessage(CK_LOG_MSG_ERROR, "Couldn't get usable display bounds to calculate default scale: \"%s\"\n", SDL_GetError());
@@ -67,6 +68,10 @@ static void VL_SDL3_SetVideoMode(int mode)
 		{
 			scale = VL_CalculateDefaultWindowScale(desktopBounds.w, desktopBounds.h);
 		}
+
+		SDL_free(displayIDs);
+		displayIDs = NULL;
+
 		vl_sdl3_window = SDL_CreateWindow(VL_WINDOW_TITLE,
 			VL_DEFAULT_WINDOW_WIDTH(scale), VL_DEFAULT_WINDOW_HEIGHT(scale),
 			SDL_WINDOW_RESIZABLE | (vl_isFullScreen ? SDL_WINDOW_FULLSCREEN : 0) | SDL_WINDOW_HIGH_PIXEL_DENSITY);
@@ -75,14 +80,14 @@ static void VL_SDL3_SetVideoMode(int mode)
 
 		VL_SDL_SetIcon(vl_sdl3_window);
 
-		SDL_PropertiesID renderProps = SDL_CreateProperties();
+		vl_sdl3_renderProps = SDL_CreateProperties();
 		if (vl_swapInterval)
-			SDL_SetNumberProperty(renderProps, SDL_PROP_RENDERER_CREATE_PRESENT_VSYNC_NUMBER, vl_swapInterval);
+			SDL_SetNumberProperty(vl_sdl3_renderProps, SDL_PROP_RENDERER_CREATE_PRESENT_VSYNC_NUMBER, vl_swapInterval);
 #ifdef VL_SDL3_REQUEST_SOFTWARE
-		SDL_SetStringProperty(renderProps, SDL_PROP_RENDERER_CREATE_NAME_STRING, SDL_SOFTWARE_RENDERER);
+		SDL_SetStringProperty(vl_sdl3_renderProps, SDL_PROP_RENDERER_CREATE_NAME_STRING, SDL_SOFTWARE_RENDERER);
 #endif
-		SDL_SetPointerProperty(renderProps, SDL_PROP_RENDERER_CREATE_WINDOW_POINTER, vl_sdl3_window);
-		vl_sdl3_renderer = SDL_CreateRendererWithProperties(renderProps);
+		SDL_SetPointerProperty(vl_sdl3_renderProps, SDL_PROP_RENDERER_CREATE_WINDOW_POINTER, vl_sdl3_window);
+		vl_sdl3_renderer = SDL_CreateRendererWithProperties(vl_sdl3_renderProps);
 
 		if (!strcmp(SDL_GetRendererName(vl_sdl3_renderer), SDL_SOFTWARE_RENDERER))
 			vl_sdl3_bilinearSupport = false;
@@ -117,9 +122,13 @@ static void VL_SDL3_SetVideoMode(int mode)
 	else
 	{
 		SDL_ShowCursor();
+		SDL_DestroyPalette(vl_sdl3_palette);
 		SDL_DestroyTexture(vl_sdl3_scaledTarget);
 		SDL_DestroyTexture(vl_sdl3_texture);
+		if (vl_sdl3_stagingSurface)
+			SDL_DestroySurface(vl_sdl3_stagingSurface);
 		SDL_DestroyRenderer(vl_sdl3_renderer);
+		SDL_DestroyProperties(vl_sdl3_renderProps);
 		SDL_DestroyWindow(vl_sdl3_window);
 	}
 }
