@@ -94,6 +94,7 @@ static volatile bool SD_SDL_useTimerFallback = false;
 static uint64_t SD_SDL_nextTickAt = 0;
 static SDL_Thread *SD_SDL_t0Thread = 0;
 
+static SDL_mutex *SD_SDL_WaitTickMutex;
 static SDL_cond *SD_SDL_TimerConditionVar;
 static bool SD_SDL_WaitTicksSpin = false;
 
@@ -527,7 +528,10 @@ void SD_SDL_Startup(void)
 	// Setup a condition variable to signal threads waiting for timer updates.
 	SD_SDL_WaitTicksSpin = CFG_GetConfigBool("sd_sdl_waitTicksSpin", false);
 	if (!SD_SDL_WaitTicksSpin)
+	{
+		SD_SDL_WaitTickMutex = SDL_CreateMutex();
 		SD_SDL_TimerConditionVar = SDL_CreateCond();
+	}
 
 	// Allow us to override the audio driver.
 #if SDL_VERSION_ATLEAST(2,0,0)
@@ -613,6 +617,11 @@ void SD_SDL_Shutdown(void)
 		SD_SDL_useTimerFallback = false;
 		SDL_WaitThread(SD_SDL_t0Thread, NULL);
 	}
+	if (!SD_SDL_WaitTicksSpin)
+	{
+		SDL_DestroyCond(SD_SDL_TimerConditionVar);
+		SDL_DestroyMutex(SD_SDL_WaitTickMutex);
+	}
 }
 
 bool SD_SDL_IsLocked = false;
@@ -637,11 +646,10 @@ void SD_SDL_Unlock()
 
 void SD_SDL_WaitTick()
 {
-	SDL_mutex *mtx = SDL_CreateMutex();
-	SDL_LockMutex(mtx);
+	SDL_LockMutex(SD_SDL_WaitTickMutex);
 	// Timeout of 2ms, as the PIT rate is ~1.1ms..
-	SDL_CondWaitTimeout(SD_SDL_TimerConditionVar, mtx, 2);
-	SDL_UnlockMutex(mtx);
+	SDL_CondWaitTimeout(SD_SDL_TimerConditionVar, SD_SDL_WaitTickMutex, 2);
+	SDL_UnlockMutex(SD_SDL_WaitTickMutex);
 }
 
 unsigned int SD_SDL_Detect()
