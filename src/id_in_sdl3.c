@@ -234,9 +234,10 @@ void IN_SDL_Startup(bool disableJoysticks)
 	{
 		SDL_Init(SDL_INIT_JOYSTICK);
 		int numJoys;
-		const SDL_JoystickID *joys = SDL_GetJoysticks(&numJoys);
+		SDL_JoystickID *joys = SDL_GetJoysticks(&numJoys);
 		for (int i = 0; i < numJoys; ++i)
 			INL_StartJoy(joys[i]);
+		SDL_free(joys);
 	}
 }
 
